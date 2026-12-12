@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Token Consume</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar"><div class="brand">Token Consume</div><span id="connection" class="connection">Đang kết nối</span></header>
+  <main>
+    <div class="intro"><h1>Phiên chạy</h1><div id="state" class="state"><span class="state-dot"></span><span id="state-label">Chưa bắt đầu</span></div></div>
+    <div id="notice" role="alert" hidden></div>
+    <section class="metrics" aria-label="Thống kê phiên">
+      <div><span>TỔNG TOKEN</span><strong id="tokens">0</strong><small><span id="input-tokens">0</span> input / <span id="output-tokens">0</span> output</small></div>
+      <div><span>HOÀN TẤT</span><strong id="completed">0</strong><small>request</small></div>
+      <div><span>ĐANG XỬ LÝ</span><strong id="active">0</strong><small>request</small></div>
+      <div><span>THẤT BẠI</span><strong id="failed">0</strong><small>request</small></div>
+    </section>
+    <div class="layout">
+      <div class="content">
+        <section class="panel teams"><div class="section-head"><h2>Team</h2><span id="team-count" class="quiet">0</span></div>
+          <div class="table-wrap"><table><thead><tr><th>TEAM / KEY</th><th>TRẠNG THÁI</th><th>HOÀN TẤT</th><th>ĐANG CHẠY</th><th>TOKEN</th></tr></thead><tbody id="team-rows"></tbody></table><p id="empty-teams" class="empty">Các team sẽ xuất hiện khi bạn bắt đầu phiên.</p></div>
+        </section>
+        <section class="panel logs"><div class="section-head"><h2>Nhật ký</h2><span class="quiet">Mới nhất ở trên</span></div><div id="logs" class="log-list"><p class="empty">Chưa có hoạt động.</p></div></section>
+        <details id="output-panel" class="panel" hidden><summary>Phản hồi gần nhất</summary><pre id="output"></pre></details>
+      </div>
+      <aside class="panel setup"><div class="section-head"><h2>Cấu hình</h2></div>
+        <form id="form"><fieldset id="fields"><label>Địa chỉ API<input id="base_url" type="url" required autocomplete="off"></label><label>Model<input id="model" type="text" list="models" required autocomplete="off"></label><datalist id="models"></datalist><label>Worker mỗi team<input id="concurrency" type="number" min="1" max="64" step="1" required></label><label>Khóa API <span class="optional">tùy chọn</span><textarea id="api_keys" rows="3" autocomplete="off" spellcheck="false" placeholder="Mỗi khóa một dòng"></textarea></label><p id="key-help" class="hint">Để trống để dùng khóa đã lưu trên máy.</p><label class="check"><input id="auto_repeat" type="checkbox"><span>Tự bắt đầu chu kỳ tiếp theo</span></label></fieldset>
+          <div class="actions"><button id="start" type="submit" disabled>Bắt đầu</button><button id="stop" type="button" class="secondary" disabled>Dừng</button></div>
+          <div class="tools"><button id="preview" type="button" disabled>Ước tính</button><button id="discover" type="button" disabled>Tìm model</button></div>
+          <p id="tool-result" class="hint tool-result" role="status" hidden></p>
+        </form><p class="setup-note">Dừng sẽ chờ các request đang xử lý hoàn tất để ghi nhận usage.</p>
+      </aside>
+    </div>
+    <footer><span id="updated">Chưa cập nhật</span><button id="quit" type="button" class="quit" disabled>Thoát ứng dụng</button></footer>
+  </main>
+</body>
+</html>

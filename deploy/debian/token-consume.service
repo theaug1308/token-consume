@@ -1,0 +1,28 @@
+[Unit]
+Description=Token Consume CLI workload
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+User=tokenconsume
+Group=tokenconsume
+WorkingDirectory=/opt/token-consume
+EnvironmentFile=/etc/token-consume/token-consume.env
+ExecStart=/opt/token-consume/token-consume run --config /etc/token-consume/config.json --runs /var/lib/token-consume/runs --no-auto-repeat
+Restart=no
+SuccessExitStatus=130 143
+TimeoutStopSec=930s
+UMask=0077
+StateDirectory=token-consume
+StateDirectoryMode=0700
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+
+[Install]
+WantedBy=multi-user.target

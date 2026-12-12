@@ -1,0 +1,11 @@
+# Keep Ubuntu shell scripts, systemd units and source files portable.
+* text=auto
+*.sh text eol=lf
+*.service text eol=lf
+*.go text eol=lf
+*.py text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.bat text eol=crlf
