@@ -1,7 +1,15 @@
 # Ubuntu VPS
 
-Người dùng chính của repo triển khai trên **Debian**. Hướng dẫn đầy đủ về clone GitHub, build CLI, cấu hình và systemd nằm tại [hướng dẫn Debian VPS](../debian/README.md).
+The Go CLI runs on Ubuntu with the same configuration and systemd unit as Debian. Follow the [Debian installation guide](../debian/README.md) for cloning, building, running, and updating the application.
 
-Ubuntu cũng chạy được cùng binary Go CLI và systemd unit. Với Ubuntu 24.04 LTS, có thể dùng `sudo apt install git golang-go ca-certificates tmux nano` rồi kiểm tra `go version` đạt 1.22+; phần build/chạy còn lại giống hướng dẫn Debian. Các bản Ubuntu cũ có thể cần cài Go mới theo hướng dẫn đó.
+On Ubuntu 24.04 LTS or later, install the tools and check that Go is at least version 1.22:
 
-[Config mẫu](config.example.json) và [service mẫu](token-consume.service) trong thư mục này được giữ để tương thích với các đường dẫn cũ. Chúng có cùng nội dung với [config Debian](../debian/config.example.json) và [service Debian](../debian/token-consume.service). Khi thêm tính năng deploy, cập nhật cả hai bản mẫu.
+```bash
+sudo apt update
+sudo apt install -y git golang-go curl jq ca-certificates tmux nano
+go version
+```
+
+Older Ubuntu releases may need a newer Go toolchain; the Debian guide includes a user-local installation method.
+
+The [example configuration](config.example.json) and [systemd unit](token-consume.service) in this directory match the Debian examples and remain available for existing installations. Keep both sets of templates consistent when changing deployment settings.

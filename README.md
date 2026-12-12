@@ -1,32 +1,18 @@
 # Token Consume
 
-Công cụ gửi workload qua **Responses API**, đếm token từ `usage` của provider và lưu kết quả theo từng API key. Mỗi key là một **team độc lập**, có đủ số worker được cấu hình cho team đó. Hỗ trợ SSE streaming, nhiều team chạy song song, giới hạn request/thời gian và dừng có chờ request đang xử lý.
+Run independent workload teams against a **Responses API** provider and record the token usage returned by the provider. Each API key gets its own team, worker pool, request limits, and results.
 
-| Môi trường | Bản nên dùng | Yêu cầu để build/chạy từ nguồn |
+The supported editions are the **Go CLI** for Linux servers and the **native Windows desktop app**. Both share the same provider and runner, use only the Go standard library, and produce standalone binaries. Build from source with **Go 1.22 or later**.
+
+| Platform | Edition | Installation |
 | --- | --- | --- |
-| Debian VPS qua SSH | Go CLI | Go 1.22+ để build; binary chạy độc lập |
-| Windows có giao diện | Go native Windows | Go 1.22+ để build |
-| Windows với dashboard trình duyệt | Go browser | Go 1.22+ để build; Chrome/Edge hoặc trình duyệt |
-| Dashboard bằng Python | Python + browser | Python 3.10+, chỉ dùng thư viện chuẩn |
+| Debian 12/13 VPS | CLI over SSH or systemd | [Debian guide](deploy/debian/README.md) |
+| Ubuntu VPS | CLI over SSH or systemd | [Ubuntu notes](deploy/ubuntu/README.md) |
+| Windows | Native Win32 desktop app | [Windows build](#windows-desktop) |
 
-- **Đưa dự án lên GitHub:** [hướng dẫn upload và cập nhật repo](docs/GITHUB.md).
-- **Cài lên Debian VPS:** [hướng dẫn từ lúc SSH đến chạy nền bằng systemd](deploy/debian/README.md).
+## Linux quick start
 
-## Cài từ link GitHub
-
-Mã nguồn tại [theaug1308/token-consume](https://github.com/theaug1308/token-consume). Các lệnh bên dưới dùng trực tiếp URL của repo này.
-
-### Debian VPS — bắt đầu nhanh
-
-Ví dụ dùng **Debian 12/13**, tài khoản có quyền `sudo`. Cài công cụ và kiểm tra phiên bản Go trước:
-
-```bash
-sudo apt update
-sudo apt install -y git golang-go curl jq ca-certificates tmux nano
-go version
-```
-
-**Cần Go 1.22+.** Debian 12 thường có Go 1.19 từ `apt`; nếu phiên bản thấp hơn yêu cầu, làm [bước cài Go cho Debian](deploy/debian/README.md#1-ssh-và-chuẩn-bị-công-cụ) trước khi chạy tiếp. Khi Go đã đủ phiên bản:
+Install Git and Go 1.22+, then check `go version`. Debian 12's default Go package may be too old; the [Debian guide](deploy/debian/README.md#1-prepare-the-server) includes an installation method for a current Go release.
 
 ```bash
 git clone https://github.com/theaug1308/token-consume.git
@@ -39,9 +25,9 @@ chmod 600 config.json
 ./dist/token-consume preview --config ./config.json --workers 1 --no-auto-repeat
 ```
 
-`preview` chỉ tính tại chỗ, không gọi API và không cần key. Cấu hình mẫu là **1 worker, tối đa 1 request cho mỗi key, không tự lặp**.
+`preview` runs locally without an API key or network requests. The example configuration uses one worker, one request per key, a one-minute dispatch limit, and no automatic repeat.
 
-Nhập key rồi kiểm tra model:
+Enter a key and list the available models:
 
 ```bash
 read -rsp 'API key: ' SOL_API_KEY
@@ -50,130 +36,142 @@ export SOL_API_KEY
 ./dist/token-consume models --config ./config.json
 ```
 
-Nếu model trong cấu hình có trong danh sách, chủ động bắt đầu một lần chạy:
+Set `base_url` and `model` in your configuration to match your provider and account. Start the workload when ready:
 
 ```bash
 ./dist/token-consume run --config ./config.json --runs ./runs --workers 1 --no-auto-repeat
 unset SOL_API_KEY
 ```
 
-`run` bắt đầu gửi request ngay và có thể phát sinh phí từ provider. CLI chạy qua SSH; không cần mở cổng web hoặc cấu hình domain. Xem [hướng dẫn Debian](deploy/debian/README.md) để chạy bằng `tmux`, cài service, chỉnh số worker và cập nhật từ GitHub.
+`run` starts sending requests immediately and may incur provider charges. Press **Ctrl+C** to stop new requests and wait for active requests to finish or time out. The CLI needs outbound access to the provider; it does not open a web port. See the [Debian guide](deploy/debian/README.md) for tmux, systemd, updates, and troubleshooting.
 
-### Windows — build giao diện native
+## Windows desktop
 
-Cài [Git](https://git-scm.com/downloads) và [Go 1.22+](https://go.dev/dl/), sau đó mở PowerShell:
+Install [Git](https://git-scm.com/downloads/win) and [Go 1.22+](https://go.dev/dl/), then open PowerShell:
 
 ```powershell
 git clone https://github.com/theaug1308/token-consume.git
 Set-Location token-consume
 $env:CGO_ENABLED = "0"
-go build -tags native -trimpath -ldflags "-s -w -H windowsgui" -o TokenConsume-Native.exe .
-.\TokenConsume-Native.exe
-```
-
-Nhập Base URL, model, API key và số worker trong giao diện, sau đó bấm **Bắt đầu**. Nhiều key trong giao diện native được ngăn cách bằng dấu phẩy. **Dừng** ngừng gửi request mới và chờ request đang xử lý để ghi usage; đóng cửa sổ đang chạy cũng cho phép chờ hoàn tất.
-
-Cấu hình riêng có thể đặt trong `.local-settings.json` cạnh EXE; kết quả ở `runs/` cạnh EXE. Thay đổi trên giao diện chỉ áp dụng cho phiên hiện tại. Giao diện dùng Win32/GDI, không cần browser, WebView hoặc local web server. Tham khảo [thiết kế native](NATIVE_DESIGN.md).
-
-Để build bản Go browser trên Windows:
-
-```powershell
 go build -trimpath -ldflags "-s -w -H windowsgui" -o TokenConsume.exe .
+if (-not (Test-Path .local-settings.json)) {
+    Copy-Item deploy/debian/config.example.json .local-settings.json
+}
 .\TokenConsume.exe
 ```
 
-Dashboard mặc định ở `http://127.0.0.1:18765/`. Có thể thêm `--no-browser`, `--port`, `--config` và `--runs`. Bản build mặc định là browser Windows; trên VPS phải dùng **`-tags cli`**.
+Windows builds select the native desktop app by default. The explicit `-tags native` build also works. The interface uses Win32/GDI and needs no browser, WebView, Python, or Node.js.
 
-### Python + trình duyệt
+Enter the API URL, model, API keys, and workers per team, then select **Start**. Separate multiple keys with commas. **Estimate context** estimates the input locally; **Find models** lists models without sending a generation request. **Stop** stops new dispatch and waits for active requests so their usage can be recorded. Closing an active window asks whether to drain requests before exiting.
 
-Sau khi clone, dùng Python 3.10+:
+The app reads `.local-settings.json` and writes `runs/` beside the executable by default. UI edits apply to the current session. The first-install commands above copy the bounded example settings before launch and preserve an existing settings file. Override the paths with `--config FILE` and `--runs DIR` if needed. Relative paths supplied through these flags resolve from the shell's working directory.
+
+To build the CLI on Windows, use `go build -tags cli -o token-consume.exe .` and the same commands as the Linux edition.
+
+## Configuration
+
+Use the [example configuration](deploy/debian/config.example.json) for a first run. The CLI requires an explicit `--config FILE` and rejects unknown fields, invalid types, and invalid values. Relative CLI paths resolve from the shell's working directory.
+
+API key precedence:
+
+1. Keys entered in the desktop interface, when present.
+2. `SOL_API_KEY`.
+3. `XINGCHI_API_KEY`.
+4. `api_keys` or `api_key` in the configuration.
+
+Environment variables and configuration strings accept comma- or newline-separated keys. The JSON `api_keys` field also accepts a list. Duplicate keys are removed. The CLI accepts credentials through the environment or a private configuration file.
+
+Omitted settings use the runner defaults below. Keep the complete example configuration for an initial bounded run.
+
+| Setting | Example configuration | Runner default |
+| --- | --- | --- |
+| `base_url` | `https://api.xingchiapi.com` | Same |
+| `model` | `gpt-6.1-sol` | Same |
+| `concurrency` | 1 worker per team | 8 workers per team |
+| `input_tokens` | 256 estimated tokens | 32,768 estimated tokens |
+| `output_tokens` | 16 | 512 |
+| `max_requests` | 1 per team per cycle | 1,000 per team per cycle |
+| `max_minutes` | 1 minute | 120 minutes |
+| `rpm_limit` | 1 per team | 300 per team |
+| `request_timeout` | 60 seconds | 900 seconds |
+| `auto_repeat` | `false` | `true` |
+
+The example model requires access from your provider account. Use `models` or **Find models** to check availability.
+
+`--workers N` overrides `concurrency` for every team, within 1–64. Three keys with eight workers each can run up to 24 requests concurrently. Request, time, and RPM limits also apply independently to each team. `--no-auto-repeat` prevents another cycle from starting after a limit is reached.
+
+### Multiple API keys in the CLI
+
+Read comma-separated keys into the environment without displaying them:
 
 ```bash
-python app.py
+read -rsp 'API keys (comma-separated): ' SOL_API_KEY
+printf '\n'
+export SOL_API_KEY
+./dist/token-consume run --config ./config.json --runs ./runs --workers 2 --no-auto-repeat
+unset SOL_API_KEY
 ```
 
-Trên Debian, tên lệnh thường là `python3 app.py`. Trên Windows có thể mở [start.bat](start.bat). Dashboard mặc định ở `http://127.0.0.1:8765/`; đổi cổng bằng `python app.py --port 8766`. Bản Python không cần `pip install` hay npm. Với VPS không có desktop, nên dùng Go CLI theo hướng dẫn ở trên.
+Enter `KEY_1,KEY_2,KEY_3` at the prompt, using your own keys. The CLI creates three teams with two workers each. With `max_requests: 10`, each team sends at most ten requests per cycle, for thirty requests across all three teams.
 
-## Cấu hình và khóa API
+Alternatively, add an `api_keys` list to your private configuration:
 
-Bắt đầu CLI từ [config mẫu](deploy/debian/config.example.json). CLI yêu cầu `--config FILE` rõ ràng; trường JSON lạ hoặc cấu hình sai sẽ bị từ chối. Đường dẫn tương đối của CLI tính từ thư mục đang chạy lệnh, kể cả `--config` và `--runs`.
+```json
+"api_keys": ["KEY_1", "KEY_2", "KEY_3"]
+```
 
-Thứ tự chọn khóa của CLI: `SOL_API_KEY` → `XINGCHI_API_KEY` → `api_keys`/`api_key` trong JSON. Giao diện ưu tiên key vừa nhập trước các nguồn này. Hỗ trợ nhiều key phân tách bằng dấu phẩy hoặc xuống dòng; `api_keys` trong JSON cũng nhận một danh sách. CLI không nhận key qua tham số dòng lệnh. Dùng env hoặc tệp riêng có quyền hạn chế; không đưa key vào GitHub, URL clone hay log.
+Unset `SOL_API_KEY` and `XINGCHI_API_KEY` to use keys from the configuration, and restrict the file's permissions with `chmod 600 config.json`.
 
-Các giá trị mặc định trong mã nguồn phục vụ workload lớn. Nếu bỏ trường trong JSON, giá trị mặc định sẽ được dùng, nên giữ cấu hình mẫu đầy đủ cho lần cài đầu:
+## API behavior and usage
 
-| Tham số | Cấu hình mẫu Debian | Mặc định trong Go runner |
-| --- | --- | --- |
-| Base URL | `https://api.xingchiapi.com` | cùng URL |
-| Model | `gpt-6.1-sol` | cùng model |
-| Worker mỗi team | 1 | 8 |
-| Input ước tính/request | 256 token | 32.768 token |
-| Max output/request | 16 token | 512 token |
-| Số request mỗi team/chu kỳ | 1 | 1.000 |
-| Thời gian dispatch/chu kỳ | 1 phút | 120 phút |
-| RPM mỗi team | 1 | 300 |
-| Request timeout | 60 giây | 900 giây |
-| Tự lặp chu kỳ | tắt | bật |
+Generation uses the **Responses API**, with SSE streaming enabled by default. The app normalizes base URLs ending in `/v1`, `/v1/responses`, `/v1/chat/completions`, or `/v1/models` to the appropriate endpoint. The provider must support Responses API generation.
 
-Model mặc định chỉ dùng được nếu key có quyền truy cập model đó. Dùng `models` hoặc nút **Tìm model** trước; việc liệt kê model thành công chưa xác nhận số dư của tài khoản.
+The default profile sends `User-Agent: cursor/1.2`. Each request has an independent context. Input length is estimated at roughly four characters per token; recorded counters come from the provider's `usage`. Cached tokens are already part of input, and reasoning tokens are already part of output, so neither is added twice.
 
-`--workers N` của CLI ghi đè `concurrency` trong JSON, phạm vi 1–64. Với 3 key và 8 worker/team, có thể có tối đa 24 request đồng thời. `max_requests`, `max_minutes` và RPM cũng được áp dụng riêng cho từng team. `--no-auto-repeat` buộc tắt chu kỳ tiếp theo. Tăng workload bằng cách chỉnh cấu hình; xem [cách chạy lâu trên VPS](deploy/debian/README.md#5-điều-chỉnh-workload).
+Stopping, a dispatch time limit, SIGINT, or SIGTERM stops new requests and lets active requests finish or reach their timeout. Authentication, model, billing, and configuration failures stop the affected team. Temporary errors such as 429, 5xx, timeouts, and upstream errors trigger a delay before the next request. Failed requests are not resent because the provider may already have billed them. Missing or unreliable usage is marked for reconciliation.
 
-## API, token và dừng chạy
+## Results and estimated cost
 
-Chỉ hỗ trợ **Responses API**. Base URL có thể là URL gốc, đuôi `/v1`, `/v1/responses`, `/v1/chat/completions` hoặc `/v1/models`; ứng dụng chuẩn hóa về endpoint cần dùng. Không có chuyển đổi sang Chat Completions khi provider không hỗ trợ Responses.
+Each team and cycle writes results to `runs/team-N/<run-id>/`:
 
-SSE streaming bật mặc định. Profile dùng `User-Agent: cursor/1.2`; header này không bảo đảm tương đương với mọi cơ chế nhận diện client của gateway. Input được ước tính theo độ dài văn bản, khoảng 4 ký tự/token; bộ đếm kết quả lấy từ `usage` thực tế. Cached tokens đã nằm trong input, reasoning tokens đã nằm trong output, không cộng hai lần. `max_output_tokens` là mức yêu cầu gửi đến provider; provider có thể không tuân thủ giới hạn này.
+- `events.jsonl`: request events, usage, errors, and estimated cost.
+- `response-000001.txt`, and subsequent files: response text.
+- `summary.json`: final statistics and public configuration.
 
-Mỗi request có ngữ cảnh độc lập, không dùng `previous_response_id`. Khi bấm Dừng hoặc gửi SIGINT/SIGTERM cho CLI, ứng dụng ngừng dispatch mới và chờ request đang chạy hoàn tất hoặc timeout trước khi lưu summary. Giới hạn phút chặn dispatch mới, không cắt ngay request đang chạy. Với CLI, dùng `Ctrl+C` hoặc `systemctl stop token-consume`.
-
-Lỗi xác thực/cấu hình/số dư như 401, `model_not_found` hoặc `billing_error` dừng team. Lỗi tạm thời như 429, 5xx, timeout hoặc `upstream_error` được ghi nhận; ứng dụng backoff trước request tiếp theo. Request lỗi không được gửi lại nguyên request vì có thể đã bị tính phí. Khi thiếu usage, kết quả được đánh dấu để đối chiếu với dashboard provider. Chi tiết nằm trong log của phiên chạy.
-
-## Kết quả và ước tính chi phí
-
-Kết quả lưu trong `runs/team-N/<run-id>/`:
-
-- `events.jsonl`: sự kiện, usage từng request, lỗi và chi phí ước tính.
-- `response-000001.txt`, …: phản hồi của model.
-- `summary.json`: cấu hình công khai và thống kê cuối chu kỳ/phiên.
-
-Mặc định không dừng theo chi phí vì chưa có bảng giá. Muốn bật, đặt `input_price`, `cached_input_price`, `output_price` theo **mỗi một triệu token**, cùng đơn vị với dashboard provider; đặt `initial_spend`, `target_spend` và `stop_on_target: true`:
+To estimate cost, set `input_price`, `cached_input_price`, and `output_price` per **one million tokens**, using the same currency as your provider. To stop at an estimated target, also set `initial_spend`, `target_spend`, and `stop_on_target: true`.
 
 ```text
-Chi phí phiên = ((input - cached input) × giá input
-                 + cached input × giá cached input
-                 + output × giá output) / 1.000.000
-Tiến độ = initial_spend + chi phí phiên
+Session cost = ((input - cached input) × input price
+                + cached input × cached input price
+                + output × output price) / 1,000,000
+Progress = initial_spend + session cost
 ```
 
-Giá bằng 0 làm chi phí ước tính bằng 0, dù API vẫn có thể thu phí. Các request đang chạy, số token ước tính và giá nhập tay có thể làm vượt mục tiêu; dashboard provider là nơi đối chiếu cuối cùng. Ứng dụng không tự đọc số dư hay khôi phục tiến độ chi phí qua các lần khởi động.
+Zero prices produce a zero estimate even when the provider charges for requests. Active requests, approximate input sizes, and provider output behavior can overshoot a target. Check the provider dashboard for final billing. The app does not read the account balance or restore spend progress across restarts.
 
-## Kiểm tra mã nguồn
+## Development and verification
 
-Go CLI trên Debian hoặc Windows:
+The default build is the CLI on Linux and the native app on Windows. To validate the shared engine and CLI:
 
 ```bash
 go test -tags cli ./...
 go vet -tags cli ./...
 ```
 
-Các bản Windows:
+On Windows, also validate the native app:
 
 ```powershell
 go test ./...
-go test -tags native ./...
+go vet ./...
 ```
 
-Python và JavaScript:
+Go tests use local fixtures and fake keys. The optional native GUI smoke test requires an interactive Windows desktop, Python, pywin32, and Pillow. These tools are needed only for testing:
 
-```bash
-python -m unittest discover -s tests -v
-node --check web/app.js
-node --check desktop/app.js
+```powershell
+New-Item -ItemType Directory -Force .test-artifacts/native-work | Out-Null
+python -B tests/native_design_smoke.py --exe TokenConsume.exe --work-dir .test-artifacts/native-work --artifacts-dir .test-artifacts/native-images --check-close-active
 ```
 
-Các unit test dùng gateway giả trên loopback, không cần key thật. Kiểm tra GUI tùy chọn trong [tests](tests/) cần thêm công cụ kiểm thử tương ứng; chúng không phải dependency để cài/chạy ứng dụng. Các lệnh trong [probe.py](probe.py) gọi provider thật để thử một request, nên chỉ chạy khi muốn thực hiện phép thử đó.
+The GUI test checks idle and preview behavior, model discovery, multiple teams, an independent authentication failure, stop and close while requests are active, usage accounting, and saved results against a loopback SSE fixture.
 
-## Nội dung đưa lên GitHub
-
-Upload mã nguồn, test, assets giao diện, tài liệu và mẫu deploy. Quy tắc trong [.gitignore](.gitignore) loại cấu hình/key riêng, kết quả chạy, browser profile, artifact, bản build và ghi chú bàn giao nội bộ. Binary không có sẵn chỉ nhờ clone mã nguồn; nếu muốn phân phối EXE/binary dựng sẵn, đính kèm chúng trong **GitHub Releases**. Xem [hướng dẫn GitHub](docs/GITHUB.md) để tạo repo rỗng, commit và push.
+This repository contains the supported Go editions, their tests, and deployment examples. Private settings, run data, build outputs, browser profiles, and local development notes are excluded. Clone the source and build it with the commands above; prebuilt binaries, when available, belong in GitHub Releases.

@@ -59,14 +59,14 @@ func (c *config) validate() error {
 	u, err := url.Parse(c.BaseURL)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" ||
 		u.User != nil || u.ForceQuery || u.RawQuery != "" || u.Fragment != "" {
-		return errors.New("URL gateway phải dùng HTTP(S), không chứa thông tin đăng nhập, query hay fragment")
+		return errors.New("gateway URL must use HTTP(S) without credentials, a query, or a fragment")
 	}
 	c.Model = strings.TrimSpace(c.Model)
 	if len(c.Model) > 200 || strings.IndexFunc(c.Model, unicode.IsControl) >= 0 {
-		return errors.New("tên model không hợp lệ")
+		return errors.New("invalid model name")
 	}
 	if c.UserAgent == "" || len(c.UserAgent) > 300 || strings.IndexFunc(c.UserAgent, func(r rune) bool { return r < 32 || r > 126 }) >= 0 {
-		return errors.New("User-Agent không hợp lệ")
+		return errors.New("invalid User-Agent")
 	}
 	for _, field := range []struct {
 		name             string
@@ -80,25 +80,25 @@ func (c *config) validate() error {
 		{"input_price", c.InputPrice, 0, 1e15}, {"cached_input_price", c.CachedPrice, 0, 1e15}, {"output_price", c.OutputPrice, 0, 1e15},
 	} {
 		if field.value < field.low || field.value > field.high {
-			return fmt.Errorf("%s phải nằm trong khoảng %g–%g", field.name, field.low, field.high)
+			return fmt.Errorf("%s must be between %g and %g", field.name, field.low, field.high)
 		}
 	}
 	if c.StopOnTarget && (c.TargetSpend <= c.InitialSpend || c.InputPrice+c.CachedPrice+c.OutputPrice == 0) {
-		return errors.New("dừng theo chi phí cần giá token và mục tiêu lớn hơn chi phí ban đầu")
+		return errors.New("stopping at a spend target requires token prices and a target above the initial spend")
 	}
 	if c.InputStrategy != "fixed" && c.InputStrategy != "varied" {
-		return errors.New("input_strategy phải là fixed hoặc varied")
+		return errors.New("input_strategy must be fixed or varied")
 	}
 	if c.Task != "technical" && c.Task != "fiction" && c.Task != "data" {
-		return errors.New("task không hợp lệ")
+		return errors.New("invalid task")
 	}
 	switch c.ReasoningEffort {
 	case "default", "none", "minimal", "low", "medium", "high", "xhigh":
 	default:
-		return errors.New("reasoning_effort không hợp lệ")
+		return errors.New("invalid reasoning_effort")
 	}
 	if len([]rune(c.CustomPrompt)) > 24000 {
-		return errors.New("custom_prompt quá dài")
+		return errors.New("custom_prompt is too long")
 	}
 	return nil
 }
@@ -124,13 +124,13 @@ func credentials(data []byte) ([]string, error) {
 		Keys json.RawMessage `json:"api_keys"`
 	}
 	if json.Unmarshal(data, &fields) != nil {
-		return nil, errors.New("cấu hình khóa không hợp lệ")
+		return nil, errors.New("invalid API key configuration")
 	}
 	var values []string
 	if len(fields.Keys) > 0 && json.Unmarshal(fields.Keys, &values) != nil {
 		var text string
 		if json.Unmarshal(fields.Keys, &text) != nil {
-			return nil, errors.New("api_keys phải là danh sách hoặc chuỗi")
+			return nil, errors.New("api_keys must be a list or a string")
 		}
 		values = []string{text}
 	}
@@ -142,11 +142,11 @@ func credentials(data []byte) ([]string, error) {
 
 func validateKeys(keys []string) error {
 	if len(keys) > 100 {
-		return errors.New("tối đa 100 khóa API")
+		return errors.New("at most 100 API keys are supported")
 	}
 	for _, key := range keys {
 		if strings.IndexFunc(key, func(r rune) bool { return r < 33 || r > 126 }) >= 0 {
-			return errors.New("khóa API chứa ký tự không hợp lệ")
+			return errors.New("API key contains invalid characters")
 		}
 	}
 	return nil
@@ -155,7 +155,7 @@ func validateKeys(keys []string) error {
 func mergeConfig(c config, raw []byte) (config, error) {
 	raw = bytes.TrimSpace(raw)
 	if len(raw) == 0 || raw[0] != '{' || json.Unmarshal(raw, &c) != nil {
-		return c, errors.New("cấu hình JSON không hợp lệ")
+		return c, errors.New("invalid configuration JSON")
 	}
 	err := c.validate()
 	return c, err
@@ -235,5 +235,5 @@ func previewConfig(c config) map[string]any {
 	}
 	return map[string]any{"input_characters": size, "input_tokens_estimate": tokens, "estimated_request_spend": cost,
 		"estimated_remaining_requests": count, "remaining_spend": remaining,
-		"notice": "Ước tính độ dài theo văn bản. Bộ đếm thực tế dùng usage từ gateway."}
+		"notice": "Context size is estimated from text length. Actual counters use provider usage."}
 }

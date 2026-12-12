@@ -1,4 +1,4 @@
-//go:build native && windows && !cli
+//go:build windows && !cli && !browser
 
 package main
 

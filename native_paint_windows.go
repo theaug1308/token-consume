@@ -1,4 +1,4 @@
-//go:build native && !cli
+//go:build !cli && !browser
 
 package main
 
@@ -180,15 +180,15 @@ func nativeDuration(seconds float64) string {
 
 func nativeSessionStatus(s dashboardState) (string, int) {
 	if s.Stopping {
-		return "Đang dừng", 0x8A5D17
+		return "Stopping", 0x8A5D17
 	}
 	if s.Running {
-		return "Đang chạy", cSuccess
+		return "Running", cSuccess
 	}
 	if s.ID != "" {
-		return "Đã kết thúc", cMuted
+		return "Finished", cMuted
 	}
-	return "Sẵn sàng", cAccent
+	return "Ready", cAccent
 }
 
 func (p *nativePainter) paint(a *nativeForm) {
@@ -240,8 +240,8 @@ func (p *nativePainter) paint(a *nativeForm) {
 		}
 		return u(y)
 	}
-	text(x, my(28), width-u(140), u(38), "Phiên chạy", p.title, cInk)
-	text(x, my(76), width-u(130), u(22), "Theo dõi token và các team trong phiên.", p.body, cMuted)
+	text(x, my(28), width-u(140), u(38), "Session", p.title, cInk)
+	text(x, my(76), width-u(130), u(22), "Track tokens and teams in this session.", p.body, cMuted)
 	status, statusColor := nativeSessionStatus(s)
 	statusX := x + width - u(130)
 	paintRound(buffer, winRect{int32(statusX), int32(my(34)), int32(x + width), int32(my(65))}, u(10), cWhite, cLine)
@@ -251,7 +251,7 @@ func (p *nativePainter) paint(a *nativeForm) {
 	paintLine(buffer, x, my(112), width, cLine)
 
 	primaryW := width * 58 / 100
-	text(x, my(135), primaryW, u(22), "Tổng token", p.bold, cMuted)
+	text(x, my(135), primaryW, u(22), "Total tokens", p.bold, cMuted)
 	counter := groupNumber(s.Stats.PromptTokens + s.Stats.CompletionTokens)
 	counterFont := p.metric
 	if len(counter) > 9 || (primaryW < u(330) && len(counter) > 7) {
@@ -262,19 +262,19 @@ func (p *nativePainter) paint(a *nativeForm) {
 	}
 	text(x-u(2), my(156), primaryW-u(8), u(64), counter, counterFont, cInk)
 	if ui.tiny() {
-		text(x, u(183), primaryW, u(18), groupNumber(s.Stats.PromptTokens)+" vào / "+groupNumber(s.Stats.CompletionTokens)+" ra", p.small, cMuted)
+		text(x, u(183), primaryW, u(18), groupNumber(s.Stats.PromptTokens)+" in / "+groupNumber(s.Stats.CompletionTokens)+" out", p.small, cMuted)
 	} else if ui.short() {
-		text(x, u(211), primaryW, u(22), groupNumber(s.Stats.PromptTokens)+" vào / "+groupNumber(s.Stats.CompletionTokens)+" ra", p.small, cMuted)
+		text(x, u(211), primaryW, u(22), groupNumber(s.Stats.PromptTokens)+" in / "+groupNumber(s.Stats.CompletionTokens)+" out", p.small, cMuted)
 	} else {
-		text(x, u(226), primaryW, u(20), groupNumber(s.Stats.PromptTokens)+" đầu vào", p.label, cMuted)
-		text(x, u(247), primaryW, u(20), groupNumber(s.Stats.CompletionTokens)+" đầu ra", p.label, cMuted)
+		text(x, u(226), primaryW, u(20), groupNumber(s.Stats.PromptTokens)+" input", p.label, cMuted)
+		text(x, u(247), primaryW, u(20), groupNumber(s.Stats.CompletionTokens)+" output", p.label, cMuted)
 	}
 	rx, rw := x+primaryW+u(12), width-primaryW-u(12)
 	for i, metric := range []struct {
 		label string
 		value int64
 		color int
-	}{{"Hoàn tất", s.Stats.Completed, cInk}, {"Đang xử lý", int64(s.Stats.Active), cAccent}, {"Thất bại", s.Stats.Failed, cError}} {
+	}{{"Done", s.Stats.Completed, cInk}, {"Active", int64(s.Stats.Active), cAccent}, {"Failed", s.Stats.Failed, cError}} {
 		y := my(139 + i*40)
 		if ui.tiny() {
 			y = u(99 + i*32)
@@ -290,22 +290,22 @@ func (p *nativePainter) paint(a *nativeForm) {
 		}
 	}
 
-	text(x, ui.TableY-u(33), width/2, u(25), "Các team", p.bold, cInk)
-	teamInfo := "Mỗi khóa là một team"
+	text(x, ui.TableY-u(33), width/2, u(25), "Teams", p.bold, cInk)
+	teamInfo := "One team per key"
 	if len(s.Teams) > 0 {
-		teamInfo = fmt.Sprintf("%d team", len(s.Teams))
+		teamInfo = fmt.Sprintf("Teams: %d", len(s.Teams))
 	}
 	paintText(buffer, p.small, x+width/2, ui.TableY-u(31), width/2, u(22), teamInfo, cMuted, lineText|2)
 	p.paintTable(buffer, a)
 
-	text(x, ui.LogY-u(33), width-u(184), u(25), "Hoạt động", p.bold, cInk)
+	text(x, ui.LogY-u(33), width-u(184), u(25), "Activity", p.bold, cInk)
 	paintRound(buffer, winRect{int32(x), int32(ui.LogY), int32(x + width), int32(ui.LogY + ui.LogH)}, u(10), cWhite, cLine)
 	if !a.viewOutput && len(a.logs) == 0 {
-		text(x+u(22), ui.LogY+u(20), width-u(44), u(24), "Chưa có hoạt động", p.bold, cInk)
-		text(x+u(22), ui.LogY+u(48), width-u(44), u(22), "Nhật ký sẽ cập nhật khi phiên bắt đầu.", p.label, cMuted)
+		text(x+u(22), ui.LogY+u(20), width-u(44), u(24), "No activity yet", p.bold, cInk)
+		text(x+u(22), ui.LogY+u(48), width-u(44), u(22), "Logs update when the session starts.", p.label, cMuted)
 	} else if a.viewOutput && a.output == "" {
-		text(x+u(22), ui.LogY+u(20), width-u(44), u(24), "Chưa có phản hồi", p.bold, cInk)
-		text(x+u(22), ui.LogY+u(48), width-u(44), u(22), "Nội dung xuất hiện khi request đầu tiên trả kết quả.", p.label, cMuted)
+		text(x+u(22), ui.LogY+u(20), width-u(44), u(24), "No response yet", p.bold, cInk)
+		text(x+u(22), ui.LogY+u(48), width-u(44), u(22), "Shown after the first request completes.", p.label, cMuted)
 	}
 
 	paintGDI.NewProc("BitBlt").Call(dc, 0, 0, uintptr(ui.Width), uintptr(ui.Height), buffer, 0, 0, 0x00CC0020)
@@ -324,9 +324,9 @@ func (p *nativePainter) paintRail(dc uintptr, a *nativeForm) {
 	}
 	text(30, 32, "Token", p.brand, cWhite)
 	text(62, 32, "Consume", p.brand, cWhite)
-	text(105, 20, "Bảng điều khiển", p.small, 0xBCD0DA)
+	text(105, 20, "Dashboard", p.small, 0xBCD0DA)
 	paintLine(dc, left, u(144), width, 0x38505E)
-	text(170, 21, "Trạng thái", p.small, 0xBCD0DA)
+	text(170, 21, "Status", p.small, 0xBCD0DA)
 	status, _ := nativeSessionStatus(s)
 	dot := 0x91BAC7
 	if s.Running {
@@ -339,15 +339,15 @@ func (p *nativePainter) paintRail(dc uintptr, a *nativeForm) {
 	paintText(dc, p.bold, left+u(17), u(198), width-u(17), u(25), status, cWhite, lineText)
 	text(256, 21, "Model", p.small, 0xBCD0DA)
 	paintText(dc, p.body, left, u(282), width, u(46), s.Config.Model, cWhite, 0x10|0x8000)
-	text(352, 21, "Mỗi team", p.small, 0xBCD0DA)
-	text(380, 22, fmt.Sprintf("%d worker", s.Config.Concurrency), p.body, cWhite)
+	text(352, 21, "Per team", p.small, 0xBCD0DA)
+	text(380, 22, fmt.Sprintf("Workers: %d", s.Config.Concurrency), p.body, cWhite)
 	input := fmt.Sprintf("%s input / request", groupNumber(int64(s.Config.InputTokens)))
 	paintText(dc, p.small, left, u(410), width, u(42), input, 0xD1DFE6, 0x10)
-	text(470, 21, "Giới hạn chu kỳ", p.small, 0xBCD0DA)
-	text(498, 22, groupNumber(int64(s.Config.MaxRequests))+" request", p.body, cWhite)
-	text(528, 22, fmt.Sprintf("%g phút", s.Config.MaxMinutes), p.body, cWhite)
+	text(470, 21, "Cycle limits", p.small, 0xBCD0DA)
+	text(498, 22, groupNumber(int64(s.Config.MaxRequests))+" requests", p.body, cWhite)
+	text(528, 22, fmt.Sprintf("%g min", s.Config.MaxMinutes), p.body, cWhite)
 	if ui.Height > u(780) {
-		text(577, 21, "Giao thức", p.small, 0xBCD0DA)
+		text(577, 21, "Protocol", p.small, 0xBCD0DA)
 		mode := "Responses / JSON"
 		if s.Config.Stream {
 			mode = "Responses / SSE"
@@ -356,7 +356,7 @@ func (p *nativePainter) paintRail(dc uintptr, a *nativeForm) {
 	}
 	paintLine(dc, left, ui.Height-u(82), width, 0x38505E)
 	paintDot(dc, left, ui.Height-u(56), u(6), 0x8ED1AE)
-	paintText(dc, p.small, left+u(15), ui.Height-u(63), width-u(15), u(22), "Trên máy này", 0xD1DFE6, lineText)
+	paintText(dc, p.small, left+u(15), ui.Height-u(63), width-u(15), u(22), "On this PC", 0xD1DFE6, lineText)
 }
 
 func (p *nativePainter) paintConfiguration(dc uintptr, a *nativeForm) {
@@ -371,9 +371,9 @@ func (p *nativePainter) paintConfiguration(dc uintptr, a *nativeForm) {
 	if ui.tiny() {
 		titleY, ruleY = 12, 55
 	}
-	paintText(dc, p.brand, x, y+u(titleY), width, u(32), "Cấu hình", cInk, lineText)
+	paintText(dc, p.brand, x, y+u(titleY), width, u(32), "Configuration", cInk, lineText)
 	if !ui.tiny() {
-		paintText(dc, p.label, x, y+u(subtitleY), width, u(23), "Áp dụng khi bắt đầu phiên.", cMuted, lineText)
+		paintText(dc, p.label, x, y+u(subtitleY), width, u(23), "Applies when a session starts.", cMuted, lineText)
 	}
 	paintLine(dc, x, y+u(ruleY), width, cLine)
 	focus, _, _ := nativeUser.NewProc("GetFocus").Call()
@@ -392,25 +392,25 @@ func (p *nativePainter) paintConfiguration(dc uintptr, a *nativeForm) {
 		if ui.tiny() {
 			labelOffset = 25
 		}
-		paintText(dc, p.small, x+width-u(64), int(keyField.Top)-u(labelOffset), u(64), u(22), "Tùy chọn", cMuted, lineText|2)
+		paintText(dc, p.small, x+width-u(64), int(keyField.Top)-u(labelOffset), u(64), u(22), "Optional", cMuted, lineText|2)
 	}
-	hint := fmt.Sprintf("Để trống dùng %d khóa đã lưu.\nNhiều khóa cách nhau bằng dấu phẩy.", a.keyCount)
+	hint := fmt.Sprintf("Leave blank to use %d saved keys.\nSeparate keys with commas.", a.keyCount)
 	if a.keyCount == 0 {
-		hint = "Nhập khóa để bắt đầu phiên.\nNhiều khóa cách nhau bằng dấu phẩy."
+		hint = "Enter an API key to start.\nSeparate keys with commas."
 	}
 	hintH := 37
 	if ui.tiny() {
 		hintH = 29
 		if a.keyCount > 0 {
-			hint = fmt.Sprintf("Trống: dùng %d khóa đã lưu.\nDấu phẩy để thêm nhiều khóa.", a.keyCount)
+			hint = fmt.Sprintf("Blank: use %d saved keys.\nSeparate keys with commas.", a.keyCount)
 		} else {
-			hint = "Nhập khóa để bắt đầu.\nDấu phẩy để thêm nhiều khóa."
+			hint = "Enter a key to start.\nSeparate keys with commas."
 		}
 	}
 	paintText(dc, p.small, x, fy(416), width, u(hintH), hint, cMuted, 0x10)
 	if !ui.short() {
-		paintText(dc, p.small, x+u(23), fy(491), width-u(23), u(39), "Bắt đầu lại khi đạt giới hạn.\nNhấn Dừng để kết thúc tất cả team.", cMuted, 0x10)
-		paintText(dc, p.small, x, fy(646), width, u(32), "Chỉ gửi request khi bạn nhấn Bắt đầu.", cMuted, 0x10)
+		paintText(dc, p.small, x+u(23), fy(491), width-u(23), u(39), "Restart when a limit is reached.\nClick Stop to end all teams.", cMuted, 0x10)
+		paintText(dc, p.small, x, fy(646), width, u(32), "Requests are sent only after you click Start.", cMuted, 0x10)
 	}
 }
 
@@ -423,7 +423,7 @@ func (p *nativePainter) paintTable(dc uintptr, a *nativeForm) {
 	paintLine(dc, x+1, y+u(36), w-2, cLine)
 	available := w - u(18)
 	cursor := x
-	for i, label := range []string{"Team / khóa", "Trạng thái", "Hoàn tất", "Đang xử lý", "Token"} {
+	for i, label := range []string{"Team / key", "Status", "Done", "Active", "Tokens"} {
 		col := available * []int{28, 25, 15, 15, 17}[i] / 100
 		flags := uint32(lineText)
 		if i > 1 {
@@ -434,8 +434,8 @@ func (p *nativePainter) paintTable(dc uintptr, a *nativeForm) {
 	}
 	if len(a.rows) == 0 {
 		center := y + u(36) + (h-u(36))/2 - u(29)
-		paintText(dc, p.bold, x+u(24), center, w-u(48), u(25), "Các team sẽ xuất hiện ở đây", cInk, lineText|1)
-		paintText(dc, p.label, x+u(24), center+u(30), w-u(48), u(24), "Thêm khóa API và nhấn Bắt đầu để tạo phiên.", cMuted, lineText|1)
+		paintText(dc, p.bold, x+u(24), center, w-u(48), u(25), "Teams will appear here", cInk, lineText|1)
+		paintText(dc, p.label, x+u(24), center+u(30), w-u(48), u(24), "Add an API key and click Start to begin.", cMuted, lineText|1)
 	}
 }
 
@@ -491,11 +491,11 @@ func (p *nativePainter) drawTeam(a *nativeForm, item drawItemStruct) {
 	x += widths[0]
 	statusBg, statusColor := 0xEDF1F4, cMuted
 	switch row[1] {
-	case "Đang chạy":
+	case "Running":
 		statusBg, statusColor = 0xE8F4EE, cSuccess
-	case "Đang dừng":
+	case "Stopping":
 		statusBg, statusColor = 0xFFF2DC, 0x8A5D17
-	case "Lỗi":
+	case "Error":
 		statusBg, statusColor = 0xFBEDED, cError
 	}
 	badgeW := min(widths[1]-u(16), u(106))
@@ -527,9 +527,9 @@ func (p *nativePainter) drawLog(a *nativeForm, item drawItemStruct) {
 	level, color := "Info", cMuted
 	switch entry.Level {
 	case "error":
-		level, color = "Lỗi", cError
+		level, color = "Error", cError
 	case "warning", "warn":
-		level, color = "Chú ý", 0x8A5D17
+		level, color = "Warn", 0x8A5D17
 	}
 	paintText(dc, p.small, x+u(66), y, u(44), u(21), level, color, lineText)
 	paintText(dc, p.label, x+u(120), y-u(1), u(1660), u(23), entry.Message, cInk, lineText)

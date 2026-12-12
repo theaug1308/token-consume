@@ -1,36 +1,33 @@
-# Cài Token Consume lên Debian VPS từ GitHub
+# Debian VPS installation
 
-Dùng **Go CLI** khi chạy qua SSH trên VPS. Binary không cần GUI, browser, WebView, Python hay Node.js. Ứng dụng gọi Responses API ra ngoài, không lắng nghe cổng HTTP; không cần mở cổng ứng dụng hoặc cấu hình domain.
+Run the Go CLI over SSH on **Debian 12 or 13**. The compiled binary is standalone and uses outbound HTTPS to your provider. The CLI opens no HTTP listener.
 
-Hướng dẫn dùng Debian **12 hoặc 13**, tài khoản có `sudo` và repo tên `token-consume`. Nếu đăng nhập bằng `root` và máy chưa có `sudo`, chạy `apt update && apt install -y sudo` trước, hoặc bỏ `sudo` ở đầu các lệnh quản trị. Mã nguồn được clone từ [theaug1308/token-consume](https://github.com/theaug1308/token-consume).
+The commands below use Bash on the VPS and a user with `sudo`. If you log in as root, omit `sudo` or install it first with `apt update && apt install -y sudo`.
 
-## 1. SSH và chuẩn bị công cụ
+## 1. Prepare the server
 
-Từ PowerShell trên máy của bạn:
+Connect from your computer:
 
-```powershell
+```bash
 ssh USER@VPS_IP
 ```
 
-Các lệnh còn lại trong hướng dẫn này chạy trong shell Bash **trên VPS**:
+Install the tools on the VPS:
 
 ```bash
 sudo apt update
 sudo apt install -y git golang-go curl jq ca-certificates tmux nano
-cat /etc/debian_version
 go version
 uname -m
 ```
 
-Cần **Go 1.22 trở lên** theo [go.mod](../../go.mod). Kiểm tra kết quả `go version`: ví dụ `go1.22.x`, `go1.23.x` hoặc mới hơn dùng được. Gói mặc định của Debian 12 thường là Go 1.19, không đủ để build repo; Debian 13 có gói mới hơn. Nếu đã có Go đủ phiên bản, bỏ qua khối bên dưới.
-
-Nếu Go dưới 1.22, dùng khối Bash này để tải bản stable từ [Go chính thức](https://go.dev/dl/), kiểm tra SHA-256 rồi giải nén vào một thư mục riêng của user. Nó không xóa hay ghi đè Go của hệ thống:
+Builds require **Go 1.22 or later**. Debian 12 commonly ships Go 1.19; check the installed version before building. If it is too old, the following function downloads the current stable Go release for amd64 or arm64, verifies its published SHA-256, and installs it under your home directory:
 
 ```bash
 install_token_consume_go() (
     set -euo pipefail
     go_arch="$(dpkg --print-architecture)"
-    case "$go_arch" in amd64|arm64) ;; *) printf 'Can cai Go thu cong cho kien truc %s\n' "$go_arch" >&2; exit 1 ;; esac
+    case "$go_arch" in amd64|arm64) ;; *) printf 'Install Go manually for architecture %s\n' "$go_arch" >&2; exit 1 ;; esac
     go_release="$(curl -fsSL 'https://go.dev/dl/?mode=json' | jq -ce --arg arch "$go_arch" '
         [.[] | select(.stable == true)][0] as $r |
         $r.files[] | select(.os == "linux" and .arch == $arch and .kind == "archive") |
@@ -56,15 +53,13 @@ if [ "$go_install_status" -eq 0 ]; then
     hash -r
     go version
 else
-    printf 'Cai Go chua thanh cong; dung tai day va kiem tra loi.\n' >&2
+    printf 'Go installation failed. Resolve the error before continuing.\n' >&2
 fi
 ```
 
-Chỉ build sau khi `go version` đạt yêu cầu. Khối trên lấy URL/tổng kiểm từ metadata phát hành Go qua HTTPS; nếu tải lỗi thì dừng, không dùng file chưa xác minh. Với phiên SSH mới sau khi cài Go theo cách này, chạy `source "$HOME/.config/token-consume/go-path.sh"` trước khi build lại. Go chỉ cần lúc build; service chạy binary không phụ thuộc PATH của Go.
+Continue only when `go version` meets the requirement. For later SSH sessions, run `source "$HOME/.config/token-consume/go-path.sh"` before rebuilding if you used this installer. It keeps the system Go installation intact. Go is required at build time; the binary runs independently.
 
-Build trực tiếp trên VPS tự dùng đúng kiến trúc: `x86_64` tương ứng amd64, `aarch64` tương ứng arm64. Cần mạng tới GitHub khi clone và tới gateway API khi chạy.
-
-## 2. Clone và build CLI
+## 2. Clone and build
 
 ```bash
 git clone https://github.com/theaug1308/token-consume.git
@@ -74,33 +69,26 @@ CGO_ENABLED=0 go build -tags cli -trimpath -ldflags='-s -w' -o dist/token-consum
 ./dist/token-consume --help
 ```
 
-Bắt buộc có **`-tags cli`**. Build mặc định là giao diện browser Windows; `-tags native` dành cho giao diện native Windows. Module hiện chỉ dùng thư viện chuẩn Go, không cần `go install` dependency bên ngoài hay `pip`/npm.
+`-tags cli` explicitly selects the CLI. Linux also selects it by default. The build uses the server's architecture: `x86_64` corresponds to amd64 and `aarch64` to arm64. The project uses only the Go standard library.
 
-Nếu repo Private, dùng URL SSH `git@github.com:theaug1308/token-consume.git` sau khi cấp SSH key/deploy key quyền đọc. Không đặt token trong URL clone.
+## 3. Configure and preview
 
-## 3. Tạo cấu hình và thử tại chỗ
-
-Chỉ chép mẫu khi cài mới; các lần cập nhật giữ nguyên config của bạn:
+Copy the example on a new installation:
 
 ```bash
 cp deploy/debian/config.example.json config.json
 chmod 600 config.json
+nano config.json
 ./dist/token-consume preview --config ./config.json --workers 1 --no-auto-repeat
 ```
 
-[Config mẫu](config.example.json) không có key: 1 worker, 256 input token ước tính, tối đa **1 request cho mỗi key**, 1 phút dispatch, timeout 60 giây, `auto_repeat: false`. Mẫu đã khai báo đầy đủ các giới hạn; không thay bằng `{}` vì các trường bị bỏ sẽ nhận profile mặc định lớn hơn.
+Set `base_url` and `model` for your provider. The [example configuration](config.example.json) contains no API key and limits each team to one worker and one request, with automatic repeat disabled. Keep all its fields for the first run: omitted fields inherit the larger runner defaults documented in the [README](../../README.md#configuration).
 
-Đổi `base_url` và `model` trong `config.json` nếu provider/key của bạn khác mẫu:
+`preview` and `run --dry-run` calculate locally, need no key, and create no results. Relative paths resolve from the current shell directory, including `--config` and `--runs`.
 
-```bash
-nano config.json
-```
+## 4. Enter a key and run
 
-`preview` và `run --dry-run` chỉ tính cục bộ, không có network I/O, không cần key và không tạo thư mục kết quả. Đường dẫn tương đối tính từ **thư mục shell đang đứng**, không tính từ chỗ đặt executable hay config.
-
-## 4. Nhập key và chạy lần đầu
-
-Nhập key có che ký tự, không đưa key vào command history:
+Read the key without displaying it or placing it in shell history:
 
 ```bash
 read -rsp 'API key: ' SOL_API_KEY
@@ -109,72 +97,60 @@ export SOL_API_KEY
 ./dist/token-consume models --config ./config.json
 ```
 
-`models` chỉ gọi `GET /v1/models`, một lần cho mỗi team. Kiểm tra `model` trong cấu hình có trong danh sách. Khi sẵn sàng gửi một generation request cho mỗi key:
+`models` calls `GET /v1/models` once per team. Confirm that your configured model is available, then start:
 
 ```bash
 ./dist/token-consume run --config ./config.json --runs ./runs --workers 1 --no-auto-repeat
 unset SOL_API_KEY
 ```
 
-`run` gửi ngay, không hỏi xác nhận và có thể phát sinh phí. `--workers` áp dụng cho **từng team**. Nhiều key trong biến env có thể phân tách bằng dấu phẩy; 3 key với `--workers 8` có thể chạy 24 request đồng thời. Thứ tự nguồn key là `SOL_API_KEY` → `XINGCHI_API_KEY` → `api_keys`/`api_key` trong JSON. CLI không có tham số key trên command line.
+`run` sends generation requests immediately and may incur charges. API key precedence is `SOL_API_KEY`, then `XINGCHI_API_KEY`, then `api_keys`/`api_key` in the JSON configuration. Multiple keys can be comma-separated. Each key gets the full worker count: three keys with `--workers 8` can run 24 requests concurrently.
 
-Dừng bằng **Ctrl+C**: ngừng dispatch mới, chờ request đang chạy hoàn tất hoặc đến `request_timeout`, sau đó ghi summary. SSH ngắt có thể làm mất tiến trình foreground; dùng `tmux` hoặc systemd khi chạy lâu.
+Press **Ctrl+C** to stop new dispatch and wait for active requests to complete or reach `request_timeout`. Results are written under `runs/team-N/<run-id>/`: events, response text, and a summary. Cached and reasoning tokens are already included in input and output. Logs report unknown usage separately so it can be checked against the provider dashboard.
 
-Kết quả nằm ở `runs/team-N/<run-id>/`: `events.jsonl`, `response-NNNNNN.txt`, `summary.json`. Log có `started`, `completed`, `failed`, `active`, `unknown_usage`, input/output/tổng token và trạng thái từng team. Cached/reasoning đã nằm trong input/output, không cộng hai lần. Trạng thái `finished` với `completed=1`, `failed=0`, `unknown_usage=0` cho biết lần thử mẫu đã hoàn tất có usage; dashboard provider là nơi đối chiếu tính phí.
+## 5. Adjust the workload
 
-## 5. Điều chỉnh workload
+Stop the current run before editing its configuration. Use `nano config.json` for foreground runs or `sudoedit /etc/token-consume/config.json` for the service.
 
-Dừng phiên hiện tại trước khi sửa config. Bản mẫu chỉ chạy một request; muốn chạy lâu hơn, chỉnh JSON bằng `nano config.json` hoặc `sudoedit /etc/token-consume/config.json` nếu dùng service.
-
-| Trường | Tác dụng |
+| Field | Meaning |
 | --- | --- |
-| `concurrency` | Worker mỗi team, 1–64. `--workers` ghi đè trường này. |
-| `input_tokens` | Input ước tính mỗi request, 256–200.000; giới hạn thật phụ thuộc gateway. |
-| `output_tokens` | Cap yêu cầu gửi provider, 16–65.536. |
-| `max_requests` | Request tối đa mỗi team/chu kỳ. |
-| `max_minutes` | Giới hạn thời gian dispatch mỗi chu kỳ; request đang chạy vẫn được chờ. |
-| `rpm_limit` | Dispatch/phút riêng từng team. |
-| `request_timeout` | 10–900 giây cho một request. |
-| `auto_repeat` | Bật chu kỳ mới sau giới hạn request/thời gian; `--no-auto-repeat` luôn ép tắt. |
+| `concurrency` | Workers per team, 1–64; overridden by `--workers`. |
+| `input_tokens` | Estimated input per request, 256–200,000 tokens. |
+| `output_tokens` | Requested output cap, 16–65,536 tokens. |
+| `max_requests` | Maximum requests per team per cycle. |
+| `max_minutes` | Dispatch time limit per cycle; active requests still drain. |
+| `rpm_limit` | Dispatches per minute per team. |
+| `request_timeout` | Request timeout, 10–900 seconds. |
+| `auto_repeat` | Start another cycle after a request or time limit. |
 
-Ví dụ nâng dần sau khi lần thử đầu thành công: `concurrency: 2`, `max_requests: 20`, `max_minutes: 30`, `rpm_limit: 10`, `request_timeout: 300`, giữ `auto_repeat: false`. Chạy với `--no-auto-repeat` và bỏ `--workers 1` để dùng số worker trong JSON:
+For a larger bounded run, for example, set `concurrency: 2`, `max_requests: 20`, `max_minutes: 30`, `rpm_limit: 10`, `request_timeout: 300`, and keep `auto_repeat: false`. Omit `--workers 1` to use the JSON worker count:
 
 ```bash
 ./dist/token-consume preview --config ./config.json --no-auto-repeat
 ./dist/token-consume run --config ./config.json --runs ./runs --no-auto-repeat
 ```
 
-Muốn chủ động chạy nhiều chu kỳ, đặt `auto_repeat: true` **và bỏ** `--no-auto-repeat` khỏi lệnh run hoặc `ExecStart`. Khi đó giới hạn request/thời gian là giới hạn của từng chu kỳ, không phải tổng số của cả phiên; dùng Ctrl+C hoặc `systemctl stop` để kết thúc.
+To repeat cycles, set `auto_repeat: true` and remove `--no-auto-repeat` from the run command. Limits then apply per cycle. Use Ctrl+C or `systemctl stop` to end the session.
 
-Giá token trong mẫu bằng 0 và `stop_on_target: false`, nên số tiền ước tính không phải giới hạn chi phí thực. Model/provider có thể không tuân thủ cap output; số usage từ provider mới là bộ đếm kết quả. Xem [cấu hình và chi phí](../../README.md#kết-quả-và-ước-tính-chi-phí).
+The example has zero token prices and `stop_on_target: false`. Configure prices and targets if you need estimated cost tracking; see [results and estimated cost](../../README.md#results-and-estimated-cost). Provider usage and billing remain the reference for actual charges.
 
-### Chạy bằng tmux
-
-Từ thư mục repo, tạo phiên tmux:
+### Keep a session running with tmux
 
 ```bash
 tmux new -s token-consume
 ```
 
-Bên trong phiên tmux, nhập lại key bằng `read` ở bước 4 nếu cần, rồi chạy:
-
-```bash
-./dist/token-consume run --config ./config.json --runs ./runs --no-auto-repeat
-```
-
-Nhấn **Ctrl+B**, thả ra, rồi nhấn **D** để detach. Phiên tiếp tục chạy khi thoát SSH. Quay lại bằng:
+Inside tmux, export the key as above and start the CLI. Press **Ctrl+B**, release, then **D** to detach. Reconnect with:
 
 ```bash
 tmux attach -t token-consume
 ```
 
-Ctrl+C dừng workload có chờ request. Sau khi chương trình thoát, dùng `unset SOL_API_KEY`, rồi `exit` để đóng shell tmux.
+Ctrl+C inside the session drains the workload. After it exits, unset the key and use `exit` to close the shell.
 
-## 6. Chạy nền bằng systemd
+## 6. Install a systemd service
 
-Dùng systemd nếu muốn quản lý tiến trình bằng `systemctl` và xem log bằng journald. Lệnh dưới thực hiện từ gốc repo, sau khi build xong `dist/token-consume`. Không chạy foreground/tmux và service cùng lúc với cùng key nếu bạn chỉ muốn một phiên workload.
-
-### Cài binary, config và unit
+Run these commands from the repository after building. Stop any foreground run using the same keys before starting the service.
 
 ```bash
 id tokenconsume >/dev/null 2>&1 || sudo useradd --system --user-group --home-dir /var/lib/token-consume --create-home --shell /usr/sbin/nologin tokenconsume
@@ -191,23 +167,21 @@ fi
 sudo install -o root -g root -m 0644 deploy/debian/token-consume.service /etc/systemd/system/token-consume.service
 ```
 
-Service dùng config riêng tại `/etc/token-consume/config.json`. Nếu đã chỉnh `config.json` của foreground, áp dụng các giá trị mong muốn vào config service bằng `sudoedit`; lệnh trên chỉ cài cấu hình mẫu khi chưa có tệp. Không ghi đè config/key đang dùng khi cập nhật.
-
-Thêm key vào env file bằng editor:
+Edit `/etc/token-consume/config.json` for the service. The commands above preserve an existing configuration and environment file. Add credentials with:
 
 ```bash
 sudoedit /etc/token-consume/token-consume.env
 ```
 
-Nội dung, thay placeholder bằng key thật:
+Use the following content, replacing the placeholder:
 
 ```text
 SOL_API_KEY=YOUR_API_KEY
 ```
 
-Nếu nhiều key, dùng `SOL_API_KEY=KEY_1,KEY_2`; không dùng `export` trong env file systemd. Tệp thuộc `root:root`, quyền `0600`; systemd đọc trước khi chuyển tiến trình sang user `tokenconsume`. Không cần chép key vào repo hay `ExecStart`.
+For multiple keys, use `SOL_API_KEY=KEY_1,KEY_2`. A systemd environment file does not use `export`. The root-owned file has mode `0600`; systemd reads it before switching to the `tokenconsume` user.
 
-### Kiểm tra rồi bắt đầu
+Preview, load the unit, and start:
 
 ```bash
 sudo -u tokenconsume /opt/token-consume/token-consume preview --config /etc/token-consume/config.json --runs /var/lib/token-consume/runs --no-auto-repeat
@@ -217,27 +191,17 @@ sudo systemctl status token-consume --no-pager
 sudo journalctl -u token-consume -n 50 --no-pager
 ```
 
-`start` bắt đầu gửi generation request. Với config mẫu, service hoàn thành sau một request mỗi key rồi trở về **inactive (dead)** với exit `0`: đây là trạng thái bình thường của workload đã chạy xong. Xem log trực tiếp:
-
-```bash
-sudo journalctl -u token-consume -f
-```
-
-Ctrl+C ở `journalctl -f` chỉ thoát xem log, service vẫn chạy. Dừng service:
+Starting the service sends generation requests. With the example configuration it finishes after one request per key and returns to **inactive (dead)** with exit code 0. View live logs with `sudo journalctl -u token-consume -f`. Ctrl+C exits the log viewer; stop the workload with:
 
 ```bash
 sudo systemctl stop token-consume
 ```
 
-[Unit mẫu](token-consume.service) chạy dưới user thường, không tự restart (`Restart=no`), dùng worker từ JSON và ép `--no-auto-repeat`. SIGTERM chặn dispatch mới rồi drain; unit chờ tối đa 930 giây, cao hơn timeout request tối đa 900 giây. Exit `130`/`143` sau dừng chủ động được coi là thành công trong systemd. Kết quả chỉ ghi vào `/var/lib/token-consume/runs`; xem danh sách:
+The [unit](token-consume.service) runs as an unprivileged user with `Restart=no` and `--no-auto-repeat`. SIGTERM stops dispatch and drains requests. `TimeoutStopSec=930s` exceeds the maximum request timeout of 900 seconds. Exit codes 130 and 143 are accepted as successful intentional stops. Results are stored in `/var/lib/token-consume/runs`.
 
-```bash
-sudo ls -R /var/lib/token-consume/runs
-```
+### Repeat cycles and start after reboot
 
-### Tùy chọn chạy nhiều chu kỳ và tự khởi động sau reboot
-
-Chỉ bật khi muốn VPS tự gửi workload sau khi khởi động. Dừng trước, sửa `/etc/token-consume/config.json` thành `auto_repeat: true`, rồi tạo override bỏ `--no-auto-repeat`:
+When you want automatic workload execution after reboot, stop the service, set `auto_repeat: true` in its configuration, and remove `--no-auto-repeat` through an override:
 
 ```bash
 sudo systemctl stop token-consume
@@ -245,7 +209,7 @@ sudoedit /etc/token-consume/config.json
 sudo systemctl edit token-consume
 ```
 
-Nội dung override:
+Enter:
 
 ```ini
 [Service]
@@ -253,22 +217,18 @@ ExecStart=
 ExecStart=/opt/token-consume/token-consume run --config /etc/token-consume/config.json --runs /var/lib/token-consume/runs
 ```
 
-Sau đó:
+Then run:
 
 ```bash
 sudo systemctl daemon-reload
 sudo systemctl enable --now token-consume
 ```
 
-`enable` cho phép chạy sau reboot; `--now` bắt đầu ngay. `Restart=no` vẫn giữ nguyên: lỗi làm chương trình thoát sẽ không tự khởi chạy lại. Muốn dừng và bỏ tự khởi động:
+`enable --now` starts immediately and enables startup after reboot. `Restart=no` still applies. To stop and disable startup, run `sudo systemctl disable --now token-consume`.
 
-```bash
-sudo systemctl disable --now token-consume
-```
+## 7. Update from GitHub
 
-## 7. Cập nhật từ GitHub
-
-Từ đúng thư mục clone `token-consume`, dừng workload hiện tại trước. Với service:
+Stop the workload before updating. For the service:
 
 ```bash
 sudo systemctl stop token-consume &&
@@ -276,7 +236,7 @@ git pull --ff-only &&
 CGO_ENABLED=0 go build -tags cli -trimpath -ldflags='-s -w' -o dist/token-consume .
 ```
 
-Chỉ tiếp tục khi `git pull` và build thành công:
+After a successful pull and build:
 
 ```bash
 sudo install -o root -g root -m 0755 dist/token-consume /opt/token-consume/token-consume &&
@@ -285,26 +245,23 @@ sudo systemctl start token-consume &&
 sudo journalctl -u token-consume -n 30 --no-pager
 ```
 
-Giữ nguyên `/etc/token-consume/config.json`, env file và `/var/lib/token-consume/runs`. Nếu release mới thay unit, xem diff rồi cài lại unit và `daemon-reload`; không cần chép đè mẫu config. Override systemd đã tạo ở bước 6 vẫn có hiệu lực. Với foreground/tmux, Ctrl+C và chờ xong trước `git pull`/build, rồi chạy lại bằng config cũ.
+Preserve the service configuration, environment file, and results. If an update changes the unit, review and install it, then run `systemctl daemon-reload`. Existing overrides remain effective. For foreground or tmux runs, press Ctrl+C and wait before pulling and rebuilding, then use the same private configuration.
 
-## 8. Lỗi thường gặp và mã thoát
+## 8. Troubleshooting and exit codes
 
-| Hiện tượng | Cách xử lý |
+| Symptom | Action |
 | --- | --- |
-| `undefined: openInterface` / `showError` khi build Linux | Build lại với `-tags cli`. |
-| `go.mod requires go >= 1.22` hoặc thiếu `math/rand/v2` | Cài Go 1.22+ rồi kiểm tra `go version`. |
-| Không có API key | Kiểm tra đã `export SOL_API_KEY` trong shell hoặc điền env file systemd. |
-| `model_not_found`, HTTP 404 | Chạy `models` bằng cùng key; chọn model được cấp quyền. |
-| HTTP 401 / `billing_error` | Kiểm tra key, số dư và group ở provider. |
-| HTTP 429 | Giảm `concurrency`/`rpm_limit`; log cho biết backoff. |
-| Timeout / `upstream_error` | Kiểm tra gateway, giữ `stream: true`; tăng timeout trong phạm vi 10–900 giây nếu cần. |
-| `Exec format error` | Binary sai kiến trúc; build trực tiếp trên VPS hoặc đúng `GOARCH`. |
-| Service `inactive (dead)` | Với cấu hình một request, xem log/exit code để phân biệt hoàn tất và lỗi. |
-| Service không đổi số worker theo config | Kiểm tra `systemctl cat token-consume` có override `--workers` từ bản cài cũ. |
+| Go version or `math/rand/v2` error | Install Go 1.22+ and check `go version`. |
+| Missing API key | Export the key in the shell or populate the systemd environment file. |
+| `model_not_found` or HTTP 404 | List models using the same key and select an available model. |
+| HTTP 401 or `billing_error` | Check credentials, account balance, and provider permissions. |
+| HTTP 429 | Reduce `concurrency` or `rpm_limit`; inspect backoff logs. |
+| Timeout or `upstream_error` | Check the gateway and streaming support; adjust the timeout within 10–900 seconds. |
+| `Exec format error` | Build for the server's architecture. |
+| Service is `inactive (dead)` | Check logs and the exit status; a bounded run may have completed normally. |
+| Worker count does not match JSON | Inspect `systemctl cat token-consume` for an older `--workers` override. |
 
-Mã thoát CLI: `0` hoàn tất/preview/models thành công; `1` lỗi vận hành hoặc request lỗi/usage chưa biết; `2` tham số/config/key sai trước generation; `130` drain sau SIGINT; `143` drain sau SIGTERM. Lỗi vận hành được ưu tiên hơn mã signal.
-
-Cú pháp đầy đủ:
+CLI exit codes are 0 for success, 1 for operational/request failures or unknown usage, 2 for invalid arguments/configuration/credentials, 130 after a successful SIGINT drain, and 143 after a successful SIGTERM drain. Operational failures take precedence over signal exit codes.
 
 ```text
 token-consume run     --config FILE [--runs DIR] [--workers N] [--no-auto-repeat]
@@ -313,11 +270,11 @@ token-consume models  --config FILE
 token-consume run     --config FILE --dry-run
 ```
 
-`--log-interval 10s` điều chỉnh chu kỳ log (1s–1h). Không gửi lại nguyên request lỗi vì provider có thể đã tính phí; đối chiếu `unknown_usage` với dashboard provider.
+Use `--log-interval 10s` to choose a progress interval between 1 second and 1 hour. Failed requests are not resent; reconcile unknown usage against the provider dashboard.
 
-## Build Linux từ máy Windows (tùy chọn)
+## Build Linux binaries on Windows
 
-Nếu VPS không cài Go, có thể build trên Windows rồi chép binary. Ví dụ VPS `x86_64`:
+Cross-compile if the VPS has no Go installation:
 
 ```powershell
 $env:GOOS = "linux"
@@ -329,4 +286,4 @@ Remove-Item Env:GOOS, Env:GOARCH
 scp .\dist\linux-amd64\token-consume USER@VPS_IP:~/token-consume-cli
 ```
 
-VPS arm64 thì dùng `GOARCH=arm64`. Trên VPS đặt quyền executable bằng `chmod +x ~/token-consume-cli` và dùng một thư mục riêng cho config/kết quả. Cách clone và build ở bước 2 thuận tiện hơn nếu muốn cập nhật bằng `git pull`.
+Use `GOARCH=arm64` for an arm64 VPS. On the VPS, run `chmod +x ~/token-consume-cli` and supply your private configuration and results directory.

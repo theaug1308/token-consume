@@ -17,10 +17,27 @@ __pycache__/
 .tokenconsume-browser/
 /HANDOFF.md
 
+# Local legacy editions and development-only documentation
+/app.py
+/engine.py
+/probe.py
+/start.bat
+/main.go
+/launch_windows.go
+/browser_test.go
+/desktop/
+/web/
+/tests/native_smoke.py
+/tests/browser_smoke.py
+/tests/test_engine.py
+/NATIVE_DESIGN.md
+/docs/GITHUB.md
+
 # Generated binaries and editor backups
 /dist/
 *.exe
 *.exe~
+/tokenconsume
 /token-consume
 /token-consume-linux-*
 *.test

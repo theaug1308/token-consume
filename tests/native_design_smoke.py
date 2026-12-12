@@ -446,7 +446,7 @@ def run_scenario(exe, work_dir, artifacts_dir, close_active=False):
             set_control_text(controls["workers"], "0")
             click(controls["start"], "Start with invalid worker count")
             validation = control_text(controls["note"])
-            require("1 đến 64" in validation, "Native status control did not expose the worker validation error")
+            require("1 to 64" in validation, "Native status control did not expose the worker validation error")
             require(not fixture.snapshot()["generation_team_indices"], "Invalid settings sent a generation request")
             result["validation_message"] = validation
             set_control_text(controls["workers"], "1")

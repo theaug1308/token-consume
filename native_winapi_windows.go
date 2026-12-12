@@ -1,4 +1,4 @@
-//go:build native && !cli
+//go:build !cli && !browser
 
 package main
 

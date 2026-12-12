@@ -1,4 +1,4 @@
-//go:build native && !cli
+//go:build !cli && !browser
 
 package main
 
@@ -135,7 +135,7 @@ type nativeRow struct {
 func groupNumber(value int64) string {
 	s := strconv.FormatInt(value, 10)
 	for i := len(s) - 3; i > 0; i -= 3 {
-		s = s[:i] + "." + s[i:]
+		s = s[:i] + "," + s[i:]
 	}
 	return s
 }
@@ -195,21 +195,21 @@ func (a *nativeForm) init(hwnd uintptr) error {
 		class, text string
 		style       uint32
 	}{
-		{201, "STATIC", "Địa chỉ &API", nChild},
+		{201, "STATIC", "&API URL", nChild},
 		{idURL, "EDIT", a.runner.local.BaseURL, nEdit},
 		{202, "STATIC", "&Model", nChild},
 		{idModel, "COMBOBOX", a.runner.local.Model, nChild | nTab | nVScroll | 2 | 0x40},
-		{203, "STATIC", "&Worker mỗi team", nChild},
+		{203, "STATIC", "&Workers per team", nChild},
 		{idWorkers, "EDIT", strconv.Itoa(a.runner.local.Concurrency), nEdit | 0x2000},
-		{204, "STATIC", "&Khóa API", nChild},
+		{204, "STATIC", "API &keys", nChild},
 		{idKeys, "EDIT", "", nEdit | 0x20},
-		{idRepeat, "BUTTON", "Tự lặp chu kỳ", nChild | nTab | 3},
-		{idStart, "BUTTON", "Bắt đầu", nChild | nTab | 0xB},
-		{idStop, "BUTTON", "Dừng", nChild | nTab | 0xB},
-		{idPreview, "BUTTON", "Ước tính ngữ cảnh", nChild | nTab | 0xB},
-		{idModels, "BUTTON", "Tìm model", nChild | nTab | 0xB},
-		{idLogTab, "BUTTON", "Nhật ký", nChild | nTab | 0xB},
-		{idOutput, "BUTTON", "Phản hồi", nChild | nTab | 0xB},
+		{idRepeat, "BUTTON", "Repeat cycles", nChild | nTab | 3},
+		{idStart, "BUTTON", "Start", nChild | nTab | 0xB},
+		{idStop, "BUTTON", "Stop", nChild | nTab | 0xB},
+		{idPreview, "BUTTON", "Estimate context", nChild | nTab | 0xB},
+		{idModels, "BUTTON", "Find models", nChild | nTab | 0xB},
+		{idLogTab, "BUTTON", "Logs", nChild | nTab | 0xB},
+		{idOutput, "BUTTON", "Response", nChild | nTab | 0xB},
 		{idTeams, "SysListView32", "", nChild | nTab | 1 | 4 | 8 | 0x0040 | 0x0400 | 0x4000},
 		{idLogs, "LISTBOX", "", nChild | nTab | nVScroll | 0x00100000 | 0x10 | 0x40 | 0x100},
 		{idResponse, "EDIT", "", (nChild &^ 0x10000000) | nTab | nVScroll | 0x0004 | 0x0040 | 0x0800},
@@ -217,7 +217,7 @@ func (a *nativeForm) init(hwnd uintptr) error {
 	} {
 		h := nativeCreateWindow(control.class, control.text, control.style, 0, hwnd, uintptr(control.id))
 		if h == 0 {
-			return fmt.Errorf("không thể tạo điều khiển %s", control.class)
+			return fmt.Errorf("could not create %s control", control.class)
 		}
 		a.controls[control.id] = h
 	}
@@ -234,7 +234,7 @@ func (a *nativeForm) init(hwnd uintptr) error {
 	nativeSend(team, 0x1024, 0, rgb(0x1C303D))
 	nativeSend(team, 0x1026, 0, rgb(0xFFFFFF))
 	nativeSend(team, 0x1001, 0, rgb(0xFFFFFF))
-	for i, label := range []string{"Team / khóa", "Trạng thái", "Hoàn tất", "Đang xử lý", "Token"} {
+	for i, label := range []string{"Team / key", "Status", "Done", "Active", "Tokens"} {
 		column := nativeColumn{mask: 7, width: 80, text: nativeUTF16(label)}
 		if i > 1 {
 			column.format = 1
@@ -311,11 +311,11 @@ func (a *nativeForm) resize() {
 	nativeMove(a.controls[idRepeat], sx, fy(460), sw, p(25))
 	nativeMove(a.controls[idStart], sx, fy(542), sw-p(96), p(42))
 	nativeMove(a.controls[idStop], sx+sw-p(84), fy(542), p(84), p(42))
-	previewLabel := "Ước tính ngữ cảnh"
+	previewLabel := "Estimate context"
 	if ui.short() {
 		workerField := ui.field(idWorkers)
 		nativeMove(a.controls[idPreview], sx+sw-p(92), int(workerField.Top)-p(linkOffset), p(92), p(25))
-		previewLabel = "Ước tính"
+		previewLabel = "Estimate"
 	} else {
 		nativeMove(a.controls[idPreview], sx, fy(600), sw, p(30))
 	}
@@ -342,15 +342,15 @@ func (a *nativeForm) resize() {
 func nativeStatus(t teamState) string {
 	switch {
 	case t.Stopping:
-		return "Đang dừng"
+		return "Stopping"
 	case t.Running:
-		return "Đang chạy"
+		return "Running"
 	case t.Reason == requestLimit || t.Reason == timeLimit || t.Reason == spendLimit:
-		return "Đạt giới hạn"
+		return "Limit reached"
 	case t.LastError != "" && t.Reason != stopPressed:
-		return "Lỗi"
+		return "Error"
 	default:
-		return "Đã dừng"
+		return "Stopped"
 	}
 }
 
@@ -450,9 +450,9 @@ func (a *nativeForm) refresh() {
 		nativeEnable(a.controls[id], !s.Running && !a.finding && !a.exiting)
 	}
 	nativeEnable(a.controls[idStop], s.Running && !s.Stopping && !a.exiting)
-	label := "Dừng"
+	label := "Stop"
 	if s.Stopping {
-		label = "Đang dừng"
+		label = "Stopping"
 	}
 	if nativeWindowText(a.controls[idStop]) != label {
 		nativeSetText(a.controls[idStop], label)
@@ -470,7 +470,7 @@ func (a *nativeForm) configured() (config, []string, error) {
 	cfg.Model = nativeWindowText(a.controls[idModel])
 	workers, err := strconv.Atoi(strings.TrimSpace(nativeWindowText(a.controls[idWorkers])))
 	if err != nil || workers < 1 || workers > 64 {
-		return cfg, nil, errors.New("Số worker mỗi team phải là số nguyên từ 1 đến 64.")
+		return cfg, nil, errors.New("Workers per team must be an integer from 1 to 64.")
 	}
 	cfg.Concurrency = workers
 	cfg.AutoRepeat = nativeSend(a.controls[idRepeat], 0x00F0, 0, 0) != 0
@@ -484,16 +484,16 @@ func (a *nativeForm) configured() (config, []string, error) {
 func (a *nativeForm) syncNote() {
 	note, color := a.note, cMuted
 	if note == "" {
-		note = "Thiết lập kết nối rồi nhấn Bắt đầu. Chưa có request nào được gửi."
+		note = "Set up the connection, then click Start. No requests sent yet."
 	}
 	if a.state.ID != "" && !a.state.Running && !a.noteError &&
-		(strings.HasPrefix(note, "Phiên đang") || strings.HasPrefix(note, "Đã ngừng")) {
-		note = "Phiên đã kết thúc. Kết quả được lưu trong thư mục runs."
+		(strings.HasPrefix(note, "Session running") || strings.HasPrefix(note, "New requests stopped")) {
+		note = "Session finished. Results are saved in the runs folder."
 	}
 	if a.noteError {
 		color = cError
 	} else if a.state.Stats.Unknown > 0 && !a.state.Running {
-		note = fmt.Sprintf("%d request chưa có usage. Đối chiếu số liệu với dashboard gateway.", a.state.Stats.Unknown)
+		note = fmt.Sprintf("%d requests have no usage data. Check the gateway dashboard.", a.state.Stats.Unknown)
 		color = 0x8A5D17
 	}
 	h := a.controls[idNote]
@@ -533,7 +533,7 @@ func (a *nativeForm) action(id int) {
 	switch id {
 	case idStop:
 		a.runner.stop()
-		a.setNote("Đã ngừng gửi mới. Đang chờ các request hiện tại hoàn tất.")
+		a.setNote("New requests stopped. Waiting for active requests to finish.")
 		a.refresh()
 		return
 	case idOutput:
@@ -554,25 +554,25 @@ func (a *nativeForm) action(id int) {
 	switch id {
 	case idStart:
 		if len(keys) == 0 || cfg.Model == "" {
-			a.setError("Cần nhập model và ít nhất một khóa API trước khi bắt đầu.")
+			a.setError("Enter a model and at least one API key before starting.")
 			return
 		}
 		if _, err := a.runner.start(cfg, keys); err != nil {
 			a.setError(err.Error())
 			return
 		}
-		a.setNote("Phiên đang chạy. Dừng sẽ chờ request hiện tại để ghi nhận đủ usage.")
+		a.setNote("Session running. Stop waits for active requests to record full usage.")
 	case idPreview:
 		result := previewConfig(cfg)
 		tokens, _ := result["input_tokens_estimate"].(int64)
-		a.setNote("Ước tính " + groupNumber(tokens) + " token đầu vào mỗi request. Chưa gửi request đến model.")
+		a.setNote("Estimated " + groupNumber(tokens) + " input tokens per request. No model requests sent.")
 	case idModels:
 		if len(keys) == 0 {
-			a.setError("Cần ít nhất một khóa API để lấy danh sách model.")
+			a.setError("At least one API key is required to fetch the model list.")
 			return
 		}
 		a.finding = true
-		a.setNote("Đang lấy danh sách model…")
+		a.setNote("Fetching models…")
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
@@ -600,7 +600,7 @@ func (a *nativeForm) acceptModels(result nativeModels) {
 		nativeSend(h, 0x0143, 0, uintptr(unsafe.Pointer(nativeUTF16(name))))
 	}
 	nativeSetText(h, value)
-	a.setNote(fmt.Sprintf("Tìm thấy %d model. Mở danh sách ở ô Model để chọn.", len(result.names)))
+	a.setNote(fmt.Sprintf("Found %d models. Choose one from the Model dropdown.", len(result.names)))
 }
 
 func (a *nativeForm) handle(hwnd uintptr, msg uint32, w, l uintptr) (uintptr, bool) {
@@ -666,10 +666,10 @@ func (a *nativeForm) handle(hwnd uintptr, msg uint32, w, l uintptr) (uintptr, bo
 	case 0x0010: // WM_CLOSE
 		// Read current runner state instead of the last timer snapshot.
 		if a.runner.dashboard().Running {
-			if !a.exiting && nativeMessageBox(hwnd, "Đóng Token Consume", "Dừng gửi request mới và đóng khi đã ghi nhận đủ usage?", 0x24) == 6 {
+			if !a.exiting && nativeMessageBox(hwnd, "Close Token Consume", "Stop sending new requests and close after all usage is recorded?", 0x24) == 6 {
 				a.exiting = true
 				a.runner.stop()
-				a.setNote("Đang chờ request hoàn tất trước khi đóng ứng dụng.")
+				a.setNote("Waiting for requests to finish before closing the app.")
 				a.refresh()
 			}
 			return 0, true
@@ -711,7 +711,7 @@ func runNative() error {
 	}
 	cfg, keys, err := loadLocal(*settings)
 	if err != nil {
-		return fmt.Errorf("không thể nạp cấu hình cục bộ: %w", err)
+		return fmt.Errorf("could not load local settings: %w", err)
 	}
 	app := nativeForm{
 		runner: &runner{local: cfg, root: *runRoot, provide: callProvider}, localKeys: keys,

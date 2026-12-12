@@ -255,11 +255,11 @@ func (r *runner) startBeforeDispatch(c config, keys []string, allowDispatch func
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.closing {
-		return dashboardState{}, errors.New("ứng dụng đang thoát")
+		return dashboardState{}, errors.New("the application is closing")
 	}
 	for _, t := range r.teams {
 		if t.Running {
-			return dashboardState{}, errors.New("còn team đang chạy hoặc đang dừng")
+			return dashboardState{}, errors.New("teams are still running or draining")
 		}
 	}
 	now := time.Now()
@@ -275,7 +275,7 @@ func (r *runner) startBeforeDispatch(c config, keys []string, allowDispatch func
 			estimate:  requestCost(c, Usage{PromptTokens: int64(c.InputTokens), CompletionTokens: int64(c.OutputTokens)}),
 		}
 		if err := t.openCycle(now); err != nil {
-			return dashboardState{}, errors.New("không thể tạo thư mục kết quả; chưa gửi request nào")
+			return dashboardState{}, errors.New("cannot create results directory; no requests have been sent")
 		}
 		pending = append(pending, t)
 	}
