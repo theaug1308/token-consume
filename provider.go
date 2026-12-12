@@ -35,6 +35,23 @@ type providerError struct {
 func (e *providerError) Error() string { return e.Message }
 func (e *providerError) Unwrap() error { return e.Cause }
 
+func (e *providerError) isUpstreamRoutingLoop() bool {
+	if e == nil || e.Status != http.StatusBadRequest {
+		return false
+	}
+	// Explicit configuration or authentication codes take precedence over text.
+	code := strings.ToLower(e.Code)
+	if code == "request_loop_detected" {
+		return true
+	}
+	if code != "" && code != "upstream_error" {
+		return false
+	}
+	message := strings.TrimSpace(strings.ToLower(e.Message))
+	message = strings.TrimPrefix(message, "http 400: ")
+	return strings.HasPrefix(message, "loop detected: request looped back from upstream ")
+}
+
 func providerURL(base, resource string) string {
 	base = strings.TrimRight(base, "/")
 	for _, suffix := range []string{"/v1/responses", "/v1/models", "/v1/chat/completions"} {
@@ -95,6 +112,9 @@ func extractError(v map[string]any) (string, string) {
 	}
 	msg, _ := e["message"].(string)
 	code, _ := e["code"].(string)
+	if kind, _ := e["type"].(string); code == "" && strings.EqualFold(kind, "upstream_error") {
+		code = "upstream_error"
+	}
 	if msg == "" {
 		msg = code
 	}

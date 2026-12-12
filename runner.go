@@ -155,7 +155,7 @@ func providerFailureMayHaveUnknownUsage(failure *providerError) bool {
 	if strings.Contains(code, "billing") || strings.Contains(code, "insufficient") {
 		return false
 	}
-	if code == "upstream_error" || code == "too_many_requests" || (strings.Contains(code, "rate") && strings.Contains(code, "limit")) {
+	if failure.isUpstreamRoutingLoop() || code == "upstream_error" || code == "too_many_requests" || (strings.Contains(code, "rate") && strings.Contains(code, "limit")) {
 		return true
 	}
 	switch failure.Status {
@@ -560,7 +560,9 @@ func (r *runner) handleError(t *team, failure *providerError, message string) {
 		code == "context_length_exceeded" || code == "invalid_parameter" || code == "missing_required_parameter" ||
 		code == "unsupported_parameter" || code == "invalid_value" || code == "unsupported_value":
 		r.halt(t, "Gateway refused the request. Check the model, context and balance.")
-	case status == 0 || status == 429 || (status >= 500 && status <= 599) || code == "upstream_error" ||
+	case failure.isUpstreamRoutingLoop() && t.errorStreak >= t.Config.MaxErrors:
+		r.halt(t, "Upstream routing loop: consecutive error limit reached.")
+	case failure.isUpstreamRoutingLoop() || status == 0 || status == 429 || (status >= 500 && status <= 599) || code == "upstream_error" ||
 		code == "too_many_requests" || (strings.Contains(code, "rate") && strings.Contains(code, "limit")):
 		if retry <= 0 {
 			retry = min(30*time.Second, time.Duration(2<<min(t.errorStreak-1, 4))*time.Second)

@@ -94,6 +94,7 @@ Omitted settings use the runner defaults below. Keep the complete example config
 | `max_minutes` | 1 minute | 120 minutes |
 | `rpm_limit` | 1 per team | 300 per team |
 | `request_timeout` | 60 seconds | 900 seconds |
+| `max_errors` | 1 consecutive error | 10 consecutive errors |
 | `auto_repeat` | `false` | `true` |
 
 The example model requires access from your provider account. Use `models` or **Find models** to check availability.
@@ -129,6 +130,10 @@ Generation uses the **Responses API**, with SSE streaming enabled by default. Th
 The default profile sends `User-Agent: cursor/1.2`. Each request has an independent context. Input length is estimated at roughly four characters per token; recorded counters come from the provider's `usage`. Cached tokens are already part of input, and reasoning tokens are already part of output, so neither is added twice.
 
 Stopping, a dispatch time limit, SIGINT, or SIGTERM stops new requests and lets active requests finish or reach their timeout. Authentication, model, billing, and configuration failures stop the affected team. Temporary errors such as 429, 5xx, timeouts, and upstream errors trigger a delay before the next request. Failed requests are not resent because the provider may already have billed them. Missing or unreliable usage is marked for reconciliation.
+
+An HTTP 400 with code `request_loop_detected`, or whose message starts with `loop detected: request looped back from upstream` and has no error code or has `upstream_error`, is treated as an upstream routing failure. Explicit configuration and authentication codes still stop dispatch. Below `max_errors` consecutive failures, the team waits 2, 4, 8, 16, then 30 seconds (or the provider's `Retry-After`) before starting new work. Reaching `max_errors` on a routing-loop failure stops that team and drains active requests. A success resets the consecutive error count; opening another cycle does not. The example's `max_errors: 1` stops on the first routing loop; set a higher value, such as `10`, to tolerate intermittent failures. Other recognized temporary errors retain their delay policy and are governed by request, time, and spend limits or user stop rather than `max_errors`.
+
+A structured `type: upstream_error` is also recognized when the response omits `code`. A failed upstream request without reliable usage increments the unknown-usage count; it is not assumed to cost zero. Continuing with new work cannot repair the provider's route, and CLI exit status remains nonzero if any request failed during the session.
 
 ## Results and estimated cost
 
